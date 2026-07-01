@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>عين النسر - اكتشاف الثغرات الأمنية</title>
+    <meta name="description" content="منصة احترافية لفحص وتحليل أمان المواقع الإلكترونية باستخدام الذكاء الاصطناعي">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'cyber-bg': '#050816',
+                        'cyber-bg2': '#0a0f2c',
+                        'cyber-blue': '#00BFFF',
+                        'cyber-blue2': '#0066FF',
+                        'cyber-muted': '#8892b0',
+                        'cyber-critical': '#ff4444',
+                        'cyber-high': '#ff8800',
+                        'cyber-medium': '#ffcc00',
+                        'cyber-low': '#44ff44',
+                    },
+                    fontFamily: {
+                        'raj': ['Rajdhani', 'sans-serif'],
+                        'cairo': ['Cairo', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --bg: #050816; --bg2: #0a0f2c; --fg: #ffffff; --muted: #8892b0;
+            --accent: #00BFFF; --accent2: #0066FF; --card: rgba(10, 15, 44, 0.7);
+            --border: rgba(0, 191, 255, 0.15); --glow: 0 0 20px rgba(0, 191, 255, 0.3);
+            --critical: #ff4444; --high: #ff8800; --medium: #ffcc00; --low: #44ff44;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+        body {
+            font-family: 'Cairo', sans-serif; background: var(--bg); color: var(--fg);
+            overflow-x: hidden;
+        }
+        ::selection { background: rgba(0,191,255,0.3); color: #fff; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 3px; }
+
+        #mouse-glow {
+            position: fixed; width: 500px; height: 500px; border-radius: 50%;
+            background: radial-gradient(circle, rgba(0,191,255,0.06) 0%, transparent 70%);
+            pointer-events: none; z-index: 9999; transform: translate(-50%, -50%);
+            transition: left 0.1s ease-out, top 0.1s ease-out;
+        }
+        #particles { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+
+        .glass {
+            background: var(--card); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border); border-radius: 16px;
+        }
+        .glass-sm {
+            background: var(--card); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border); border-radius: 12px;
+        }
+        .glow-border { box-shadow: var(--glow), inset 0 0 20px rgba(0,191,255,0.05); }
+        .glow-text { text-shadow: 0 0 20px rgba(0,191,255,0.5); }
+        .glow-btn {
+            position: relative; overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,191,255,0.3), inset 0 0 20px rgba(0,191,255,0.1);
+            transition: all 0.3s;
+        }
+        .glow-btn:hover {
+            box-shadow: 0 0 40px rgba(0,191,255,0.5), inset 0 0 30px rgba(0,191,255,0.2);
+            transform: translateY(-2px);
+        }
+        .glow-btn::after {
+            content: ''; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%;
+            background: linear-gradient(45deg, transparent 40%, rgba(0,191,255,0.1) 50%, transparent 60%);
+            animation: btnShine 3s infinite;
+        }
+        @keyframes btnShine { 0%{transform:translateX(-100%)rotate(45deg)} 100%{transform:translateX(100%)rotate(45deg)} }
+
+        .cyber-input {
+            background: rgba(10,15,44,0.6); border: 1px solid var(--border); border-radius: 12px;
+            color: var(--fg); padding: 14px 20px; font-size: 16px; width: 100%;
+            transition: all 0.3s; font-family: 'Cairo', sans-serif; direction: ltr; text-align: left;
+        }
+        .cyber-input:focus {
+            outline: none; border-color: var(--accent);
+            box-shadow: 0 0 20px rgba(0,191,255,0.2), inset 0 0 20px rgba(0,191,255,0.05);
+        }
+        .cyber-input-rtl { direction: rtl; text-align: right; }
+
+        .page { display: none; opacity: 0; transform: translateY(20px); transition: opacity 0.5s, transform 0.5s; position: relative; z-index: 1; }
+        .page.active { display: block; opacity: 1; transform: translateY(0); }
+
+        .gradient-text {
+            background: linear-gradient(135deg, #00BFFF 0%, #0066FF 50%, #00BFFF 100%);
+            background-size: 200% auto; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            background-clip: text; animation: gradientShift 3s ease infinite;
+        }
+        @keyframes gradientShift { 0%{background-position:0% center} 50%{background-position:100% center} 100%{background-position:0% center} }
+
+        @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-15px)} }
+        .float { animation: float 4s ease-in-out infinite; }
+        .float-delay { animation: float 4s ease-in-out 1s infinite; }
+        .float-delay2 { animation: float 4s ease-in-out 2s infinite; }
+
+        @keyframes pulseRing { 0%{transform:scale(0.8);opacity:1} 100%{transform:scale(2.5);opacity:0} }
+        .pulse-ring::before {
+            content:''; position:absolute; inset:-10px; border:2px solid var(--accent);
+            border-radius:50%; animation: pulseRing 2s ease-out infinite;
+        }
+
+        @keyframes scanLine { 0%{top:-2px} 100%{top:100%} }
+        .scan-line::after {
+            content:''; position:absolute; left:0; width:100%; height:2px;
+            background:linear-gradient(90deg, transparent, var(--accent), transparent);
+            animation: scanLine 2s linear infinite; opacity:0.6;
+        }
+
+        @keyframes blink { 0%,50%{opacity:1} 51%,100%{opacity:0} }
+        .typing-cursor::after { content:'|'; color:var(--accent); animation:blink 0.8s infinite; margin-left:2px; }
+
+        .progress-fill {
+            height: 100%; border-radius: 999px; transition: width 0.5s ease;
+            background: linear-gradient(90deg, var(--accent2), var(--accent));
+            box-shadow: 0 0 10px rgba(0,191,255,0.5);
+        }
+        .severity-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; }
+        .severity-fill { height: 100%; border-radius: 3px; transition: width 1s ease; }
+
+        .nav-link { position: relative; transition: color 0.3s; }
+        .nav-link::after {
+            content:''; position:absolute; bottom:-4px; right:0; width:0; height:2px;
+            background:var(--accent); transition:width 0.3s; border-radius:1px;
+        }
+        .nav-link:hover::after, .nav-link.active::after { width:100%; }
+        .nav-link:hover, .nav-link.active { color: var(--accent); }
+
+        .hover-card { transition: all 0.3s; }
+        .hover-card:hover { transform: translateY(-4px); box-shadow: 0 0 30px rgba(0,191,255,0.15); border-color: rgba(0,191,255,0.3); }
+
+        #scan-overlay {
+            position:fixed; inset:0; z-index:10000; background:rgba(5,8,22,0.95);
+            backdrop-filter:blur(10px); display:none; align-items:center; justify-content:center;
+        }
+        #scan-overlay.active { display:flex; }
+
+        .toast {
+            position:fixed; bottom:30px; left:30px; z-index:10002; padding:16px 24px;
+            border-radius:12px; font-weight:600; transform:translateX(-120%); transition:transform 0.4s;
+        }
+        .toast.show { transform:translateX(0); }
+
+        .grid-bg {
+            background-image:
+                linear-gradient(rgba(0,191,255,0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,191,255,0.03) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+
+        .finding-card { border-right: 4px solid transparent; transition: all 0.3s; }
+        .finding-card.critical { border-right-color: var(--critical); }
+        .finding-card.high { border-right-color: var(--high); }
+        .finding-card.medium { border-right-color: var(--medium); }
+        .finding-card.low { border-right-color: var(--low); }
+
+        #mobile-menu { transform:translateX(-100%); transition:transform 0.3s; }
+        #mobile-menu.open { transform:translateX(0); }
+
+        @media print {
+            body { background:#fff !important; color:#000 !important; }
+            .no-print { display:none !important; }
+            .glass, .glass-sm { background:#fff !important; border:1px solid #ddd !important; backdrop-filter:none !important; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+        }
+        @media (max-width: 768px) {
+            #mouse-glow { display: none; }
+        }
+    </style>
+</head>
+<body class="grid-bg min-h-screen">
+    <div id="mouse-glow"></div>
+    <canvas id="particles"></canvas>
+
+    <!-- شريط التنقل -->
+    <nav class="fixed top-0 left-0 right-0 z-[1000] no-print" id="main-nav">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6">
+            <div class="flex items-center justify-between h-16">
+                <a href="#" onclick="navigateTo('landing')" class="flex items-center gap-2 group">
+                    <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cyber-blue to-cyber-blue2 flex items-center justify-center">
+                        <i class="fas fa-eye text-white text-sm"></i>
+                    </div>
+                    <span class="font-cairo font-bold text-base sm:text-lg" style="color:var(--fg)">عين النسر</span>
+                </a>
+                <div class="hidden md:flex items-center gap-8">
+                    <a href="#" onclick="navigateTo('landing')" class="nav-link text-sm font-semibold active" style="color:var(--muted)" data-page="landing">الرئيسية</a>
+                    <a href="#" onclick="navigateTo('dashboard')" class="nav-link text-sm font-semibold" style="color:var(--muted)" data-page="dashboard">لوحة التحكم</a>
+                    <a href="#" onclick="navigateTo('results')" class="nav-link text-sm font-semibold" style="color:var(--muted)" data-page="results">نتائج الفحص</a>
+                    <a href="#" onclick="navigateTo('ai-analysis')" class="nav-link text-sm font-semibold" style="color:var(--muted)" data-page="ai-analysis">تحليل الذكاء الاصطناعي</a>
+                    <a href="#" onclick="navigateTo('reports')" class="nav-link text-sm font-semibold" style="color:var(--muted)" data-page="reports">التقارير</a>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="toggleMobileMenu()" class="md:hidden w-9 h-9 rounded-lg flex items-center justify-center" style="color:var(--muted)" aria-label="القائمة">
+                        <i class="fas fa-bars text-lg"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    
+
+    <!-- ===================== الصفحة الرئيسية ===================== -->
+    <section id="page-landing" class="page active">
+        <header class="relative min-h-screen flex items-center justify-center pt-16 overflow-hidden">
+            <div class="absolute top-1/4 right-1/4 w-96 h-96 rounded-full opacity-10 float" style="background:radial-gradient(circle, var(--accent), transparent 70%)"></div>
+            <div class="absolute bottom-1/4 left-1/4 w-72 h-72 rounded-full opacity-5 float-delay" style="background:radial-gradient(circle, var(--accent2), transparent 70%)"></div>
+
+            <div class="relative z-10 max-w-4xl mx-auto px-4 text-center">
+                <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full glass-sm mb-8">
+                    <span class="w-2 h-2 rounded-full bg-cyber-low animate-pulse"></span>
+                    <span class="text-sm font-semibold" style="color:var(--muted)">منصة فحص أمني احترافية مجانية</span>
+                </div>
+
+                <h1 class="font-cairo font-black text-4xl sm:text-5xl lg:text-6xl leading-tight mb-6">
+                    <span style="color:var(--fg)">اكتشف ثغرات موقعك</span><br>
+                    <span class="gradient-text">قبل أن يكتشفها الآخرون</span>
+                </h1>
+
+                <p class="text-lg sm:text-xl mb-10 max-w-2xl mx-auto leading-relaxed" style="color:var(--muted)">
+                    فحص أمني شامل ومتقدم لمواقع الويب باستخدام تقنيات الذكاء الاصطناعي. نحدد الثغرات ونقدم توصيات دقيقة لإصلاحها.
+                </p>
+
+                <div class="max-w-xl mx-auto mb-8">
+                    <div class="glass glow-border p-2 flex flex-col sm:flex-row gap-2">
+                        <div class="flex-1 relative">
+                            <i class="fas fa-globe absolute right-4 top-1/2 -translate-y-1/2 text-cyber-blue"></i>
+                            <input type="url" id="url-input" class="cyber-input pr-11" placeholder="https://example.com" aria-label="رابط الموقع">
+                        </div>
+                        <button onclick="startScan()" id="scan-btn" class="px-8 py-3 rounded-xl bg-gradient-to-r from-cyber-blue2 to-cyber-blue text-white font-bold text-lg glow-btn whitespace-nowrap">
+                            <i class="fas fa-radar ml-2"></i>فحص الآن
+                        </button>
+                    </div>
+                    <p class="text-xs mt-3" style="color:var(--muted)">
+                        <i class="fas fa-shield-halved ml-1 text-cyber-blue"></i> جميع الفحوصات آمنة وغير تدخلية
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap justify-center gap-8 sm:gap-12">
+                    <div class="text-center">
+                        <div class="text-2xl sm:text-3xl font-bold text-cyber-blue font-raj" data-count="284756">0</div>
+                        <div class="text-xs font-semibold" style="color:var(--muted)">فحص تم إجراؤه</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl sm:text-3xl font-bold text-cyber-blue font-raj" data-count="13420">0</div>
+                        <div class="text-xs font-semibold" style="color:var(--muted)">ثغرة تم اكتشافها</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl sm:text-3xl font-bold text-cyber-blue font-raj" data-count="12">0</div>
+                        <div class="text-xs font-semibold" style="color:var(--muted)">فحص أمني</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-2xl sm:text-3xl font-bold text-cyber-blue font-raj" data-count="100">0</div>
+                        <div class="text-xs font-semibold" style="color:var(--muted)">مجاني بالكامل %</div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- المميزات -->
+        <section class="py-24 relative z-10">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6">
+                <div class="text-center mb-16">
+                    <span class="text-cyber-blue font-semibold text-sm tracking-widest">القدرات</span>
+                    <h2 class="font-cairo font-bold text-3xl sm:text-4xl mt-3" style="color:var(--fg)">تحليل أمني شامل</h2>
+                    <p class="mt-4 max-w-xl mx-auto" style="color:var(--muted)">منصتنا تقوم بفحص أمني عميق عبر متجهات متعددة لضمان تغطية كاملة.</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div class="glass hover-card p-6 float">
+                        <div class="w-12 h-12 rounded-xl bg-cyber-blue/10 flex items-center justify-center mb-4"><i class="fas fa-shield-halved text-cyber-blue text-xl"></i></div>
+                        <h3 class="font-bold text-lg mb-2" style="color:var(--fg)">رؤوس الأمان</h3>
+                        <p class="text-sm leading-relaxed" style="color:var(--muted)">تحليل CSP و HSTS و X-Frame-Options وجميع رؤوس الأمان الحيوية.</p>
+                    </div>
+                    <div class="glass hover-card p-6 float-delay">
+                        <div class="w-12 h-12 rounded-xl bg-cyber-blue/10 flex items-center justify-center mb-4"><i class="fas fa-lock text-cyber-blue text-xl"></i></div>
+                        <h3 class="font-bold text-lg mb-2" style="color:var(--fg)">فحص SSL/TLS</h3>
+                        <p class="text-sm leading-relaxed" style="color:var(--muted)">تقييم صلاحية الشهادة وإصدارات البروتوكول وقوة التشفير.</p>
+                    </div>
+                    <div class="glass hover-card p-6 float-delay2">
+                        <div class="w-12 h-12 rounded-xl bg-cyber-blue/10 flex items-center justify-center mb-4"><i class="fas fa-cookie-bite text-cyber-blue text-xl"></i></div>
+                        <h3 class="font-bold text-lg mb-2" style="color:var(--fg)">أمان الكوكيز</h3>
+                        <p class="text-sm leading-relaxed" style="color:var(--muted)">فحص علامات HttpOnly و Secure و SameSite لمنع الهجمات.</p>
+                    </div>
+                    <div class="glass hover-card p-6 float-delay2">
+                        <div class="w-12 h-12 rounded-xl bg-cyber-blue/10 flex items-center justify-center mb-4"><i class="fas fa-eye text-cyber-blue text-xl"></i></div>
+                        <h3 class="font-bold text-lg mb-2" style="color:var(--fg)">الحماية من اختراق النقر</h3>
+                        <p class="text-sm leading-relaxed" style="color:var(--muted)">كشف غياب حماية الإطارات وتهديدات UI Redress.</p>
+                    </div>
+                    <div class="glass hover-card p-6 float">
+                        <div class="w-12 h-12 rounded-xl bg-cyber-blue/10 flex items-center justify-center mb-4"><i class="fas fa-server text-cyber-blue text-xl"></i></div>
+                        <h3 class="font-bold text-lg mb-2" style="color:var(--fg)">كشف المعلومات الحساسة</h3>
+                        <p class="text-sm leading-relaxed" style="color:var(--muted)">تحديد تسريبات إصدارات الخادم وعرض الدليل والملفات المكشوفة.</p>
+                    </div>
+                    <div class="glass hover-card p-6 float-delay">
+                        <div class="w-12 h-12 rounded-xl bg-cyber-blue/10 flex items-center justify-center mb-4"><i class="fas fa-robot text-cyber-blue text-xl"></i></div>
+                        <h3 class="font-bold text-lg mb-2" style="color:var(--fg)">توصيات الذكاء الاصطناعي</h3>
+                        <p class="text-sm leading-relaxed" style="color:var(--muted)">توصيات مرتبة بالأولوية مع شرح تفصيلي لكل ثغرة.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- كيف يعمل -->
+        <section class="py-24 relative z-10">
+            <div class="max-w-5xl mx-auto px-4 sm:px-6">
+                <div class="text-center mb-16">
+                    <span class="text-cyber-blue font-semibold text-sm tracking-widest">آلية العمل</span>
+                    <h2 class="font-cairo font-bold text-3xl sm:text-4xl mt-3" style="color:var(--fg)">كيف يعمل الفحص</h2>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <div class="text-center">
+                        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-cyber-blue2 to-cyber-blue flex items-center justify-center mx-auto mb-4 text-white text-2xl font-bold font-raj">1</div>
+                        <h3 class="font-bold text-lg mb-2" style="color:var(--fg)">أدخل الرابط</h3>
+                        <p class="text-sm" style="color:var(--muted)">أدخل رابط الموقع المراد فحصه في حقل الإدخال.</p>
+                    </div>
+                    <div class="text-center">
+                        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-cyber-blue2 to-cyber-blue flex items-center justify-center mx-auto mb-4 text-white text-2xl font-bold font-raj">2</div>
+                        <h3 class="font-bold text-lg mb-2" style="color:var(--fg)">الفحص الأمني</h3>
+                        <p class="text-sm" style="color:var(--muted)">يقوم المحرك بأداء 12 فحصاً أمنياً عبر فئات متعددة.</p>
+                    </div>
+                    <div class="text-center">
+                        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-cyber-blue2 to-cyber-blue flex items-center justify-center mx-auto mb-4 text-white text-2xl font-bold font-raj">3</div>
+                        <h3 class="font-bold text-lg mb-2" style="color:var(--fg)">احصل على التقرير</h3>
+                        <p class="text-sm" style="color:var(--muted)">تقرير مفصل مع توصيات إصلاح مرتبة بالأولوية.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- التذييل -->
+        <footer class="py-12 relative z-10 border-t" style="border-color:var(--border)">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 text-center">
+                <div class="flex items-center justify-center gap-2 mb-4">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyber-blue to-cyber-blue2 flex items-center justify-center"><i class="fas fa-eye text-white text-xs"></i></div>
+                    <span class="font-cairo font-bold text-lg" style="color:var(--fg)">عين النسر - اكتشاف الثغرات الأمنية</span>
+                </div>
+                <p class="font-cairo font-bold text-xl mb-4" style="color:var(--accent)">تم انشاؤه من قبل فريق عين النسر البرمجي</p>
+                <p class="text-sm" style="color:var(--muted)">&copy; 2025 جميع الحقوق محفوظة</p>
+            </div>
+        </footer>
+    </section>
+
+    <!-- ===================== نافذة الفحص ===================== -->
+    <div id="scan-overlay" role="dialog" aria-label="تقدم الفحص">
+        <div class="max-w-lg w-full mx-4">
+            <div class="glass glow-border p-8 scan-line relative overflow-hidden">
+                <div class="text-center mb-8">
+                    <div class="w-16 h-16 rounded-2xl bg-cyber-blue/10 flex items-center justify-center mx-auto mb-4 relative pulse-ring">
+                        <i class="fas fa-radar text-cyber-blue text-2xl"></i>
+                    </div>
+                    <h3 class="font-cairo font-bold text-xl" style="color:var(--fg)">جاري فحص <span id="scan-url-display" class="text-cyber-blue" dir="ltr"></span></h3>
+                    <p class="text-sm mt-1" style="color:var(--muted)" id="scan-current-check">جاري البدء...</p>
+                </div>
+                <div class="w-full h-2 rounded-full mb-2" style="background:rgba(255,255,255,0.1)">
+                    <div class="progress-fill" id="scan-progress" style="width:0%"></div>
+                </div>
+                <div class="text-left text-sm font-bold text-cyber-blue mb-6 font-raj" id="scan-percent">0%</div>
+                <div class="space-y-3 max-h-48 overflow-y-auto" id="scan-checks"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== لوحة التحكم ===================== -->
+    <section id="page-dashboard" class="page pt-20 pb-16 min-h-screen">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+                <div>
+                    <h1 class="font-cairo font-bold text-3xl" style="color:var(--fg)">لوحة التحكم</h1>
+                    <p class="text-sm mt-1" style="color:var(--muted)">نظرة شاملة على وضع الأمان</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="glass-sm px-4 py-2 flex items-center gap-2 text-sm">
+                        <i class="fas fa-globe text-cyber-blue"></i>
+                        <span id="dash-url" style="color:var(--fg)" dir="ltr">لا يوجد فحص</span>
+                    </div>
+                    <button onclick="navigateTo('landing')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyber-blue2 to-cyber-blue text-white font-bold text-sm glow-btn">
+                        <i class="fas fa-plus ml-1"></i> فحص جديد
+                    </button>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                <div class="glass hover-card p-6 text-center">
+                    <div class="text-sm font-semibold mb-3" style="color:var(--muted)">نقاط الأمان</div>
+                    <div class="text-5xl font-bold text-cyber-blue font-raj" id="dash-score">--</div>
+                    <div class="text-xs mt-1" style="color:var(--muted)">من 100</div>
+                </div>
+                <div class="glass hover-card p-6 text-center">
+                    <div class="text-sm font-semibold mb-3" style="color:var(--muted)">إجمالي النتائج</div>
+                    <div class="text-5xl font-bold font-raj" id="dash-findings" style="color:var(--fg)">--</div>
+                    <div class="text-xs mt-1" style="color:var(--muted)">ثغرة مكتشفة</div>
+                </div>
+                <div class="glass hover-card p-6 text-center">
+                    <div class="text-sm font-semibold mb-3" style="color:var(--muted)">مستوى الخطر</div>
+                    <div class="text-3xl font-bold" id="dash-risk" style="color:var(--medium)">--</div>
+                    <div class="text-xs mt-1" style="color:var(--muted)">التقييم الحالي</div>
+                </div>
+                <div class="glass hover-card p-6 text-center">
+                    <div class="text-sm font-semibold mb-3" style="color:var(--muted)">تاريخ الفحص</div>
+                    <div class="text-lg font-bold" id="dash-date" style="color:var(--fg)">--</div>
+                    <div class="text-xs mt-1" style="color:var(--muted)">آخر فحص</div>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                <div class="glass hover-card p-6 flex flex-col items-center justify-center">
+                    <h3 class="font-bold text-lg mb-4" style="color:var(--fg)">نقاط الأمان</h3>
+                    <svg viewBox="0 0 200 200" width="180" height="180">
+                        <circle cx="100" cy="100" r="85" fill="none" stroke="rgba(0,191,255,0.08)" stroke-width="10"/>
+                        <circle cx="100" cy="100" r="85" fill="none" stroke="url(#gaugeGrad)" stroke-width="10"
+                                stroke-dasharray="534.07" stroke-dashoffset="534.07"
+                                stroke-linecap="round" transform="rotate(-90 100 100)" id="gauge-circle"/>
+                        <defs><linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#0066FF"/><stop offset="100%" stop-color="#00BFFF"/></linearGradient></defs>
+                        <text x="100" y="92" text-anchor="middle" fill="var(--fg)" font-size="46" font-weight="bold" font-family="Rajdhani" id="gauge-text">0</text>
+                        <text x="100" y="115" text-anchor="middle" fill="var(--muted)" font-size="12" font-family="Cairo">نقاط الأمان</text>
+                    </svg>
+                </div>
+                <div class="glass hover-card p-6">
+                    <h3 class="font-bold text-lg mb-4" style="color:var(--fg)">توزيع الثغرات</h3>
+                    <canvas id="chart-distribution" height="200"></canvas>
+                </div>
+                <div class="glass hover-card p-6">
+                    <h3 class="font-bold text-lg mb-4" style="color:var(--fg)">اتجاه الخطر</h3>
+                    <canvas id="chart-trend" height="200"></canvas>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="glass hover-card p-6">
+                    <h3 class="font-bold text-lg mb-4" style="color:var(--fg)">فئات الأمان</h3>
+                    <canvas id="chart-categories" height="220"></canvas>
+                </div>
+                <div class="glass hover-card p-6">
+                    <h3 class="font-bold text-lg mb-4" style="color:var(--fg)">الفحوصات الأخيرة</h3>
+                    <div class="space-y-3" id="recent-scans-list">
+                        <div class="text-center py-8" style="color:var(--muted)"><i class="fas fa-search text-3xl mb-3 opacity-30"></i><p class="text-sm">لا توجد فحوصات بعد.</p></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================== صفحة النتائج ===================== -->
+    <section id="page-results" class="page pt-20 pb-16 min-h-screen">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+                <div>
+                    <h1 class="font-cairo font-bold text-3xl" style="color:var(--fg)">نتائج الفحص</h1>
+                    <p class="text-sm mt-1" style="color:var(--muted)">تفاصيل الثغرات المكتشفة</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="navigateTo('dashboard')" class="px-4 py-2 rounded-xl glass-sm text-sm font-semibold hover:bg-white/5 transition-all" style="color:var(--fg)"><i class="fas fa-chart-pie ml-1"></i> لوحة التحكم</button>
+                    <button onclick="navigateTo('ai-analysis')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyber-blue2 to-cyber-blue text-white font-bold text-sm glow-btn"><i class="fas fa-robot ml-1"></i> تحليل AI</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-8">
+                <div class="glass hover-card p-4 sm:col-span-1 col-span-2 text-center">
+                    <div class="text-xs font-semibold mb-1" style="color:var(--muted)">النقاط</div>
+                    <div class="text-3xl font-bold text-cyber-blue font-raj" id="res-score">--</div>
+                </div>
+                <div class="glass hover-card p-4 text-center">
+                    <div class="text-xs font-semibold mb-1" style="color:var(--critical)">حرج</div>
+                    <div class="text-3xl font-bold font-raj" id="res-critical" style="color:var(--critical)">0</div>
+                </div>
+                <div class="glass hover-card p-4 text-center">
+                    <div class="text-xs font-semibold mb-1" style="color:var(--high)">عالي</div>
+                    <div class="text-3xl font-bold font-raj" id="res-high" style="color:var(--high)">0</div>
+                </div>
+                <div class="glass hover-card p-4 text-center">
+                    <div class="text-xs font-semibold mb-1" style="color:var(--medium)">متوسط</div>
+                    <div class="text-3xl font-bold font-raj" id="res-medium" style="color:var(--medium)">0</div>
+                </div>
+                <div class="glass hover-card p-4 text-center">
+                    <div class="text-xs font-semibold mb-1" style="color:var(--low)">منخفض</div>
+                    <div class="text-3xl font-bold font-raj" id="res-low" style="color:var(--low)">0</div>
+                </div>
+            </div>
+            <div id="findings-container">
+                <div class="text-center py-16" style="color:var(--muted)"><i class="fas fa-shield-halved text-5xl mb-4 opacity-20"></i><p>لم يتم إجراء فحص بعد. أدخل رابط موقع لبدء الفحص.</p></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================== تحليل الذكاء الاصطناعي ===================== -->
+    <section id="page-ai-analysis" class="page pt-20 pb-16 min-h-screen">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6">
+            <div class="mb-8">
+                <h1 class="font-cairo font-bold text-3xl" style="color:var(--fg)">تحليل الذكاء الاصطناعي</h1>
+                <p class="text-sm mt-1" style="color:var(--muted)">تحليل ذكي مدعوم بتقنيات عين النسر</p>
+            </div>
+            <div id="ai-content">
+                <div class="text-center py-16" style="color:var(--muted)"><i class="fas fa-robot text-5xl mb-4 opacity-20"></i><p>أجرِ فحصاً أولاً لتوليد التحليل.</p></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================== التقارير ===================== -->
+    <section id="page-reports" class="page pt-20 pb-16 min-h-screen">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+                <div>
+                    <h1 class="font-cairo font-bold text-3xl" style="color:var(--fg)">التقارير</h1>
+                    <p class="text-sm mt-1" style="color:var(--muted)">سجل الفحوصات والتقارير القابلة للتحميل</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="relative">
+                        <i class="fas fa-search absolute right-3 top-1/2 -translate-y-1/2 text-cyber-blue text-sm"></i>
+                        <input type="text" id="report-search" class="cyber-input cyber-input-rtl pr-9 py-2 text-sm" placeholder="بحث في التقارير..." oninput="filterReports()" aria-label="بحث">
+                    </div>
+                    <button onclick="exportPDF()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-cyber-blue2 to-cyber-blue text-white font-bold text-sm glow-btn" id="export-btn" disabled>
+                        <i class="fas fa-file-pdf ml-1"></i> تصدير PDF
+                    </button>
+                </div>
+            </div>
+            <div class="glass overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm" id="reports-table">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--border)">
+                                <th class="text-right p-4 font-semibold" style="color:var(--muted)">الموقع</th>
+                                <th class="text-right p-4 font-semibold" style="color:var(--muted)">النقاط</th>
+                                <th class="text-right p-4 font-semibold" style="color:var(--muted)">الخطر</th>
+                                <th class="text-right p-4 font-semibold" style="color:var(--muted)">الثغرات</th>
+                                <th class="text-right p-4 font-semibold" style="color:var(--muted)">التاريخ</th>
+                                <th class="text-right p-4 font-semibold" style="color:var(--muted)">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="reports-body">
+                            <tr><td colspan="6" class="p-8 text-center" style="color:var(--muted)"><i class="fas fa-folder-open text-3xl mb-3 opacity-20"></i><p>لا توجد تقارير بعد.</p></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- إشعار -->
+    <div id="toast" class="toast glass glow-border" style="color:var(--fg)"></div>
+
+    <script>
+    /* ============================================
+       الحالة العامة
+    ============================================ */
+    let currentPage = 'landing';
+    let currentFindings = [];
+    let currentScore = 0;
+    let currentScanData = null;
+    let distChart = null, trendChart = null, catChart = null;
+    let allScanResults = [];
+    let pollInterval = null;
+
+    /* ============================================
+       نظام الجسيمات
+    ============================================ */
+    const pCanvas = document.getElementById('particles');
+    const pCtx = pCanvas.getContext('2d');
+    let particles = [];
+
+    function initParticles() {
+        pCanvas.width = window.innerWidth;
+        pCanvas.height = window.innerHeight;
+        particles = [];
+        const count = Math.min(60, Math.floor(window.innerWidth * window.innerHeight / 25000));
+        for (let i = 0; i < count; i++) {
+            particles.push({
+                x: Math.random() * pCanvas.width, y: Math.random() * pCanvas.height,
+                vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4,
+                r: Math.random() * 2 + 0.5, opacity: Math.random() * 0.4 + 0.1
+            });
+        }
+    }
+    function drawParticles() {
+        pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+        for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            p.x += p.vx; p.y += p.vy;
+            if (p.x < 0 || p.x > pCanvas.width) p.vx *= -1;
+            if (p.y < 0 || p.y > pCanvas.height) p.vy *= -1;
+            pCtx.beginPath();
+            pCtx.arc(p.x, p.y, Math.max(0.5, p.r), 0, Math.PI * 2);
+            pCtx.fillStyle = `rgba(0,191,255,${p.opacity})`;
+            pCtx.fill();
+            for (let j = i + 1; j < particles.length; j++) {
+                const q = particles[j];
+                const dx = p.x - q.x, dy = p.y - q.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist < 140) {
+                    pCtx.beginPath(); pCtx.moveTo(p.x, p.y); pCtx.lineTo(q.x, q.y);
+                    pCtx.strokeStyle = `rgba(0,191,255,${0.06 * (1 - dist / 140)})`;
+                    pCtx.lineWidth = 0.5; pCtx.stroke();
+                }
+            }
+        }
+        requestAnimationFrame(drawParticles);
+    }
+    initParticles(); drawParticles();
+    window.addEventListener('resize', initParticles);
+
+    /* تتبع الماوس */
+    const mouseGlow = document.getElementById('mouse-glow');
+    document.addEventListener('mousemove', (e) => { mouseGlow.style.left = e.clientX + 'px'; mouseGlow.style.top = e.clientY + 'px'; });
+
+    /* ============================================
+       التنقل بين الصفحات
+    ============================================ */
+    function navigateTo(page) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        const target = document.getElementById('page-' + page);
+        if (target) setTimeout(() => target.classList.add('active'), 50);
+        document.querySelectorAll('.nav-link').forEach(link => link.classList.toggle('active', link.dataset.page === page));
+        currentPage = page;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (page === 'dashboard' && currentFindings.length > 0) setTimeout(initCharts, 300);
+    }
+
+    /* ============================================
+       القائمة الجانبية
+    ============================================ */
+    function toggleMobileMenu() { document.getElementById('mobile-menu').classList.toggle('open'); }
+
+    /* ============================================
+       الإشعارات
+    ============================================ */
+    function showToast(msg, type = 'info') {
+        const t = document.getElementById('toast');
+        const c = { success: '#44ff44', error: '#ff4444', info: '#00BFFF', warning: '#ffcc00' };
+        t.style.borderRight = `4px solid ${c[type] || c.info}`;
+        t.innerHTML = `<i class="fas fa-${type==='success'?'check-circle':type==='error'?'exclamation-circle':'info-circle'}" style="color:${c[type]};margin-left:8px"></i>${msg}`;
+        t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 3500);
+    }
+
+    /* ============================================
+       الفحص الحقيقي
+    ============================================ */
+    async function startScan() {
+        const input = document.getElementById('url-input');
+        let url = input.value.trim();
+        if (!url) { showToast('الرجاء إدخال رابط الموقع', 'warning'); return; }
+        if (!url.startsWith('http://') && !url.startsWith('https://')) url = 'https://' + url;
+        try { new URL(url); } catch { showToast('رابط غير صالح', 'error'); return; }
+
+        // تفعيل نافذة الفحص
+        const overlay = document.getElementById('scan-overlay');
+        overlay.classList.add('active');
+        document.getElementById('scan-url-display').textContent = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+        document.getElementById('scan-progress').style.width = '0%';
+        document.getElementById('scan-percent').textContent = '0%';
+        document.getElementById('scan-checks').innerHTML = '';
+        document.getElementById('scan-btn').disabled = true;
+
+        try {
+            // إرسال طلب الفحص للسيرفر
+            const res = await fetch('/api/scan', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url })
+            });
+            const data = await res.json();
+            if (data.error) { showToast(data.error, 'error'); closeScanOverlay(); return; }
+
+            const scanId = data.scanId;
+            const completedChecks = new Set();
+
+            // استطلاع حالة الفحص
+            pollInterval = setInterval(async () => {
+                try {
+                    const statusRes = await fetch('/api/scan/' + scanId);
+                    const status = await statusRes.json();
+
+                    // تحديث شريط التقدم
+                    document.getElementById('scan-progress').style.width = status.progress + '%';
+                    document.getElementById('scan-percent').textContent = Math.round(status.progress) + '%';
+                    document.getElementById('scan-current-check').textContent = status.currentCheck || '';
+
+                    // إضافة الفحوصات المكتملة
+                    status.completedChecks.forEach(check => {
+                        if (!completedChecks.has(check)) {
+                            completedChecks.add(check);
+                            const item = document.createElement('div');
+                            item.className = 'flex items-center gap-3 py-2 px-3 rounded-lg';
+                            item.style.background = 'rgba(0,191,255,0.05)';
+                            item.innerHTML = `<i class="fas fa-check-circle text-cyber-low text-sm"></i><span class="text-sm flex-1" style="color:var(--muted)">${check}</span><span class="text-xs font-semibold text-cyber-low">تم</span>`;
+                            document.getElementById('scan-checks').appendChild(item);
+                        }
+                    });
+
+                    if (status.status === 'done') {
+                        clearInterval(pollInterval);
+                        pollInterval = null;
+                        closeScanOverlay();
+                        processScanResults(status);
+                    } else if (status.status === 'error') {
+                        clearInterval(pollInterval);
+                        pollInterval = null;
+                        closeScanOverlay();
+                        showToast(status.error || 'فشل الفحص', 'error');
+                    }
+                } catch (e) {
+                    console.error('Polling error:', e);
+                }
+            }, 400);
+
+        } catch (err) {
+            closeScanOverlay();
+            showToast('فشل الاتصال بسيرفر الفحص: ' + err.message, 'error');
+        }
+    }
+
+    function closeScanOverlay() {
+        document.getElementById('scan-overlay').classList.remove('active');
+        document.getElementById('scan-btn').disabled = false;
+    }
+
+    /* ============================================
+       معالجة نتائج الفحص
+    ============================================ */
+    function processScanResults(scanData) {
+        currentScanData = scanData;
+        currentFindings = scanData.findings.filter(f => f.severity > 0);
+        currentScore = scanData.score;
+
+        const riskColors = { 'حرج': 'var(--critical)', 'عالي': 'var(--high)', 'متوسط': 'var(--medium)', 'منخفض': 'var(--low)' };
+
+        // تحديث لوحة التحكم
+        document.getElementById('dash-score').textContent = scanData.score;
+        document.getElementById('dash-findings').textContent = scanData.totalFindings;
+        document.getElementById('dash-risk').textContent = scanData.risk;
+        document.getElementById('dash-risk').style.color = riskColors[scanData.risk] || 'var(--medium)';
+        document.getElementById('dash-date').textContent = new Date(scanData.completedAt).toLocaleDateString('ar-EG', { year:'numeric', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+        document.getElementById('dash-url').textContent = scanData.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+        // تحديث صفحة النتائج
+        document.getElementById('res-score').textContent = scanData.score;
+        document.getElementById('res-critical').textContent = scanData.counts.Critical;
+        document.getElementById('res-high').textContent = scanData.counts.High;
+        document.getElementById('res-medium').textContent = scanData.counts.Medium;
+        document.getElementById('res-low').textContent = scanData.counts.Low;
+
+        renderFindings();
+        generateAIAnalysis(scanData);
+        animateGauge(scanData.score);
+
+        // إضافة للسجل
+        allScanResults.unshift(scanData);
+        renderRecentScans();
+        renderReports();
+        document.getElementById('export-btn').disabled = false;
+
+        navigateTo('dashboard');
+        showToast('تم إكمال الفحص بنجاح', 'success');
+    }
+
+    /* ============================================
+       عرض النتائج
+    ============================================ */
+    function renderFindings() {
+        const container = document.getElementById('findings-container');
+        if (!currentFindings.length) {
+            container.innerHTML = '<div class="glass p-8 text-center" style="color:var(--low)"><i class="fas fa-check-circle text-4xl mb-3"></i><p>لم يتم اكتشاف ثغرات أمنية. الموقع آمن!</p></div>';
+            return;
+        }
+        const order = { 'حرج': 0, 'عالي': 1, 'متوسط': 2, 'منخفض': 3 };
+        const sorted = [...currentFindings].sort((a, b) => (order[a.level] ?? 4) - (order[b.level] ?? 4));
+
+        container.innerHTML = sorted.map((f, i) => {
+            const levelMap = { 'Critical': 'حرج', 'High': 'عالي', 'Medium': 'متوسط', 'Low': 'منخفض' };
+            const levelAr = levelMap[f.level] || f.level;
+            const sevColor = f.level === 'Critical' ? 'var(--critical)' : f.level === 'High' ? 'var(--high)' : f.level === 'Medium' ? 'var(--medium)' : 'var(--low)';
+            const cardClass = f.level === 'Critical' ? 'critical' : f.level === 'High' ? 'high' : f.level === 'Medium' ? 'medium' : 'low';
+            return `
+            <div class="glass finding-card ${cardClass} hover-card p-6 mb-4" style="animation:countUp 0.5s ease ${i*0.05}s both">
+                <div class="flex flex-col sm:flex-row sm:items-start gap-4">
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style="background:${sevColor}20">
+                        <i class="fas fa-exclamation-triangle" style="color:${sevColor}"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-2 mb-2">
+                            <h3 class="font-bold text-lg" style="color:var(--fg)">${f.name}</h3>
+                            <div class="flex items-center gap-2 flex-shrink-0">
+                                <span class="px-2 py-0.5 rounded text-xs font-bold" style="background:${sevColor}20;color:${sevColor}">${levelAr}</span>
+                                <span class="text-xs font-semibold font-raj" style="color:var(--muted)">${f.severity}%</span>
+                            </div>
+                        </div>
+                        <div class="severity-bar mb-3" style="max-width:200px">
+                            <div class="severity-fill" style="width:${f.severity}%;background:${sevColor}"></div>
+                        </div>
+                        <p class="text-sm leading-relaxed mb-3" style="color:var(--muted)">${f.desc}</p>
+                        <div class="glass-sm p-3">
+                            <div class="text-xs font-bold text-cyber-blue mb-1"><i class="fas fa-lightbulb ml-1"></i> التوصية</div>
+                            <p class="text-sm leading-relaxed" style="color:var(--fg)">${f.rec}</p>
+                        </div>
+                        <div class="mt-2 text-xs" style="color:var(--muted)"><i class="fas fa-tag ml-1"></i>${f.cat}</div>
+                    </div>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    /* ============================================
+       مقياس النقاط
+    ============================================ */
+    function animateGauge(target) {
+        const circle = document.getElementById('gauge-circle');
+        const text = document.getElementById('gauge-text');
+        const circ = 2 * Math.PI * 85;
+        circle.style.transition = 'stroke-dashoffset 2s ease-out';
+        circle.style.strokeDashoffset = circ * (1 - target / 100);
+        let cur = 0;
+        const step = target / 60;
+        const iv = setInterval(() => {
+            cur += step;
+            if (cur >= target) { cur = target; clearInterval(iv); }
+            text.textContent = Math.round(cur);
+        }, 30);
+    }
+
+    /* ============================================
+       الرسوم البيانية
+    ============================================ */
+    function initCharts() {
+        if (!currentScanData) return;
+        const counts = currentScanData.counts;
+        const gridColor = 'rgba(0,191,255,0.06)';
+        Chart.defaults.color = '#8892b0';
+        Chart.defaults.borderColor = gridColor;
+
+        if (distChart) { distChart.destroy(); }
+        if (trendChart) { trendChart.destroy(); }
+        if (catChart) { catChart.destroy(); }
+
+        distChart = new Chart(document.getElementById('chart-distribution'), {
+            type: 'doughnut',
+            data: {
+                labels: ['حرج', 'عالي', 'متوسط', 'منخفض'],
+                datasets: [{ data: [counts.Critical, counts.High, counts.Medium, counts.Low], backgroundColor: ['#ff4444','#ff8800','#ffcc00','#44ff44'], borderWidth: 0, hoverOffset: 8 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'bottom', labels: { padding: 16, usePointStyle: true, font: { family: 'Cairo', size: 12 } } } } }
+        });
+
+        const trendData = allScanResults.slice(0, 7).reverse().map(s => s.score);
+        const trendLabels = allScanResults.slice(0, 7).reverse().map((s, i) => 'فحص ' + (i + 1));
+        if (!trendData.length) { trendData.push(currentScore); trendLabels.push('الحالي'); }
+
+        trendChart = new Chart(document.getElementById('chart-trend'), {
+            type: 'line',
+            data: {
+                labels: trendLabels,
+                datasets: [{ label: 'النقاط', data: trendData, borderColor: '#00BFFF', backgroundColor: 'rgba(0,191,255,0.1)', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#00BFFF', pointBorderColor: '#050816', pointBorderWidth: 2 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 100 }, x: { grid: { display: false } } }, plugins: { legend: { display: false } } }
+        });
+
+        const cats = {};
+        currentFindings.forEach(f => { cats[f.cat] = (cats[f.cat] || 0) + 1; });
+        catChart = new Chart(document.getElementById('chart-categories'), {
+            type: 'bar',
+            data: {
+                labels: Object.keys(cats),
+                datasets: [{ data: Object.values(cats), backgroundColor: 'rgba(0,191,255,0.3)', borderColor: '#00BFFF', borderWidth: 1, borderRadius: 6 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y', scales: { x: { ticks: { stepSize: 1 } }, y: { grid: { display: false }, ticks: { font: { family: 'Cairo', size: 11 } } } }, plugins: { legend: { display: false } } }
+        });
+    }
+
+    /* ============================================
+       الفحوصات الأخيرة
+    ============================================ */
+    function renderRecentScans() {
+        const c = document.getElementById('recent-scans-list');
+        const scans = allScanResults.slice(0, 5);
+        if (!scans.length) return;
+        const rc = { 'حرج': 'var(--critical)', 'عالي': 'var(--high)', 'متوسط': 'var(--medium)', 'منخفض': 'var(--low)' };
+        c.innerHTML = scans.map(s => `
+            <div class="flex items-center gap-3 p-3 rounded-lg hover:bg-white/5 transition-all cursor-pointer">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style="background:rgba(0,191,255,0.1)">
+                    <span class="font-bold text-sm text-cyber-blue font-raj">${s.score}</span>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="text-sm font-semibold truncate" style="color:var(--fg)" dir="ltr">${s.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</div>
+                    <div class="text-xs" style="color:var(--muted)">${new Date(s.completedAt).toLocaleDateString('ar-EG')}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded text-xs font-bold flex-shrink-0" style="background:${rc[s.risk]||'var(--medium)'}20;color:${rc[s.risk]||'var(--medium)'}">${s.risk}</span>
+            </div>`).join('');
+    }
+
+    /* ============================================
+       التقارير
+    ============================================ */
+    function renderReports() {
+        const tbody = document.getElementById('reports-body');
+        if (!allScanResults.length) return;
+        const rc = { 'حرج': 'var(--critical)', 'عالي': 'var(--high)', 'متوسط': 'var(--medium)', 'منخفض': 'var(--low)' };
+        tbody.innerHTML = allScanResults.map((s, i) => `
+            <tr class="report-row hover:bg-white/5 transition-all" style="border-bottom:1px solid var(--border)" data-url="${s.url}" data-index="${i}">
+                <td class="p-4 font-semibold text-sm" style="color:var(--fg)" dir="ltr">${s.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</td>
+                <td class="p-4"><span class="font-bold text-cyber-blue font-raj">${s.score}</span></td>
+                <td class="p-4"><span class="px-2 py-0.5 rounded text-xs font-bold" style="background:${rc[s.risk]||'var(--medium)'}20;color:${rc[s.risk]||'var(--medium)'}">${s.risk}</span></td>
+                <td class="p-4 text-sm font-raj" style="color:var(--muted)">${s.totalFindings}</td>
+                <td class="p-4 text-sm" style="color:var(--muted)">${new Date(s.completedAt).toLocaleDateString('ar-EG')}</td>
+                <td class="p-4"><button onclick="loadScanResult(${i})" class="px-3 py-1 rounded-lg text-xs font-semibold border border-cyber-blue/30 text-cyber-blue hover:bg-cyber-blue/10 transition-all">عرض</button></td>
+            </tr>`).join('');
+    }
+
+    function loadScanResult(index) {
+        const s = allScanResults[index];
+        if (!s) return;
+        currentScanData = s;
+        currentFindings = s.findings.filter(f => f.severity > 0);
+        currentScore = s.score;
+        const riskColors = { 'حرج': 'var(--critical)', 'عالي': 'var(--high)', 'متوسط': 'var(--medium)', 'منخفض': 'var(--low)' };
+        document.getElementById('res-score').textContent = s.score;
+        document.getElementById('res-critical').textContent = s.counts.Critical;
+        document.getElementById('res-high').textContent = s.counts.High;
+        document.getElementById('res-medium').textContent = s.counts.Medium;
+        document.getElementById('res-low').textContent = s.counts.Low;
+        document.getElementById('dash-score').textContent = s.score;
+        document.getElementById('dash-findings').textContent = s.totalFindings;
+        document.getElementById('dash-risk').textContent = s.risk;
+        document.getElementById('dash-risk').style.color = riskColors[s.risk] || 'var(--medium)';
+        document.getElementById('dash-url').textContent = s.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+        renderFindings();
+        animateGauge(s.score);
+        setTimeout(initCharts, 300);
+        generateAIAnalysis(s);
+        navigateTo('results');
+    }
+
+    function filterReports() {
+        const q = document.getElementById('report-search').value.toLowerCase();
+        document.querySelectorAll('.report-row').forEach(row => {
+            row.style.display = row.dataset.url.toLowerCase().includes(q) ? '' : 'none';
+        });
+    }
+
+    function exportPDF() { window.print(); }
+
+    /* ============================================
+       تحليل الذكاء الاصطناعي
+    ============================================ */
+    function generateAIAnalysis(scan) {
+        const c = document.getElementById('ai-content');
+        const findings = scan.findings.filter(f => f.severity > 0);
+        const counts = scan.counts;
+        const total = scan.totalFindings;
+        const urlD = scan.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+        let estimatedScore = scan.score + counts.Critical * 25 + counts.High * 15 + counts.Medium * 8 + counts.Low * 3;
+        estimatedScore = Math.min(100, estimatedScore);
+
+        const order = { 'Critical': 0, 'High': 1, 'Medium': 2, 'Low': 3 };
+        const sorted = [...findings].sort((a, b) => (order[a.level] ?? 4) - (order[b.level] ?? 4));
+        const levelMap = { 'Critical': 'حرج', 'High': 'عالي', 'Medium': 'متوسط', 'Low': 'منخفض' };
+
+        c.innerHTML = `
+        <div class="space-y-6">
+            <div class="glass glow-border p-6">
+                <div class="flex items-center gap-2 mb-4"><i class="fas fa-brain text-cyber-blue"></i><h2 class="font-cairo font-bold text-xl" style="color:var(--fg)">الملخص التنفيذي</h2></div>
+                <div class="text-sm leading-relaxed ai-typing" style="color:var(--muted)" data-text="تم إكمال تقييم أمان الموقع ${urlD} بنقاط ${scan.score}/100، مما يشير إلى مستوى خطر ${scan.risk}. تم اكتشاف ${total} ثغرة أمنية عبر فئات متعددة: ${counts.Critical} حرجة، ${counts.High} عالية، ${counts.Medium} متوسطة، و${counts.Low} منخفضة. ${counts.Critical > 0 ? 'وجود ثغرات حرجة يتطلب تدخلاً فورياً لأنها تمثل خطراً كبيراً على سلامة البيانات والنظام.' : 'رغم عدم وجود ثغرات حرجة، يجب معالجة القضايا المكتشفة لتحسين الوضع الأمني العام.'} المجالات الرئيسية للقلق هي ${[...new Set(findings.map(f => f.cat))].slice(0, 3).join(' و ')}."}></div>
+            </div>
+
+            <div class="glass p-6">
+                <div class="flex items-center gap-2 mb-4"><i class="fas fa-triangle-exclamation text-cyber-high"></i><h2 class="font-cairo font-bold text-xl" style="color:var(--fg)">أعلى المخاطر</h2></div>
+                <div class="space-y-3">
+                    ${sorted.slice(0, 5).map((f, i) => {
+                        const sc = f.level === 'Critical' ? 'var(--critical)' : f.level === 'High' ? 'var(--high)' : f.level === 'Medium' ? 'var(--medium)' : 'var(--low)';
+                        return `<div class="flex items-start gap-3 p-3 rounded-lg" style="background:${sc}08">
+                            <span class="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold font-raj" style="background:${sc}20;color:${sc}">${i+1}</span>
+                            <div class="flex-1"><div class="font-semibold text-sm" style="color:var(--fg)">${f.name}</div><div class="text-xs mt-0.5" style="color:var(--muted)">${f.desc.substring(0, 130)}...</div></div>
+                            <span class="px-2 py-0.5 rounded text-xs font-bold flex-shrink-0" style="background:${sc}20;color:${sc}">${levelMap[f.level]||f.level}</span>
+                        </div>`;
+                    }).join('')}
+                </div>
+            </div>
+
+            <div class="glass p-6">
+                <div class="flex items-center gap-2 mb-4"><i class="fas fa-list-check text-cyber-blue"></i><h2 class="font-cairo font-bold text-xl" style="color:var(--fg)">الإجراءات الموصى بها</h2></div>
+                <div class="space-y-3">${sorted.slice(0, 6).map(f => `
+                    <div class="flex items-start gap-3"><i class="fas fa-chevron-left text-cyber-blue text-xs mt-1.5 flex-shrink-0"></i>
+                    <div><span class="font-semibold text-sm" style="color:var(--fg)">${f.name}:</span> <span class="text-sm" style="color:var(--muted)">${f.rec.substring(0, 160)}...</span></div></div>`).join('')}</div>
+            </div>
+
+            <div class="glass p-6">
+                <div class="flex items-center gap-2 mb-4"><i class="fas fa-sort-amount-up text-cyber-blue"></i><h2 class="font-cairo font-bold text-xl" style="color:var(--fg)">ترتيب الأولوية للإصلاح</h2></div>
+                <div class="relative"><div class="absolute right-4 top-0 bottom-0 w-0.5" style="background:var(--border)"></div>
+                <div class="space-y-4">${sorted.map((f, i) => {
+                    const sc = f.level === 'Critical' ? 'var(--critical)' : f.level === 'High' ? 'var(--high)' : f.level === 'Medium' ? 'var(--medium)' : 'var(--low)';
+                    const pts = f.level === 'Critical' ? 25 : f.level === 'High' ? 15 : f.level === 'Medium' ? 8 : 3;
+                    return `<div class="flex items-center gap-4 relative">
+                        <div class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 z-10 text-xs font-bold font-raj" style="background:var(--bg);border:2px solid ${sc};color:${sc}">${i+1}</div>
+                        <div class="flex-1"><div class="font-semibold text-sm" style="color:var(--fg)">${f.name}</div><div class="text-xs" style="color:var(--muted)">${f.cat} · ${levelMap[f.level]||f.level} (${f.severity}%)</div></div>
+                        <span class="text-xs font-bold px-2 py-0.5 rounded font-raj" style="background:${sc}15;color:${sc}">+${pts}</span>
+                    </div>`;
+                }).join('')}</div></div>
+            </div>
+
+            <div class="glass glow-border p-6 text-center">
+                <div class="flex items-center justify-center gap-2 mb-4"><i class="fas fa-chart-line text-cyber-low"></i><h2 class="font-cairo font-bold text-xl" style="color:var(--fg)">النقاط المتوقعة بعد الإصلاح</h2></div>
+                <div class="flex items-center justify-center gap-8 mb-4">
+                    <div><div class="text-sm" style="color:var(--muted)">الحالي</div><div class="text-4xl font-bold font-raj" style="color:${scan.score<60?'var(--high)':'var(--medium)'}">${scan.score}</div></div>
+                    <i class="fas fa-arrow-left text-cyber-blue text-2xl"></i>
+                    <div><div class="text-sm" style="color:var(--muted)">بعد الإصلاح</div><div class="text-4xl font-bold font-raj text-cyber-low">${estimatedScore}</div></div>
+                </div>
+                <p class="text-sm" style="color:var(--muted)">معالجة جميع الثغرات الـ ${total} المكتشفة يمكن أن تحسن نقاط الأمان بمقدار ${estimatedScore - scan.score} نقطة.</p>
+            </div>
+
+            <div class="glass p-6">
+                <div class="flex items-center gap-2 mb-4"><i class="fas fa-user-tie text-cyber-blue"></i><h2 class="font-cairo font-bold text-xl" style="color:var(--fg)">ملاحظات مستشار الأمان</h2></div>
+                <div class="ai-typing text-sm leading-relaxed" style="color:var(--muted)" data-text="بناءً على تحليل الموقع ${urlD}، أوصي باعتماد نهج أمني متعدد الطبقات. ابدأ بمعالجة جميع الثغرات الحرجة والعالية خلال الـ 48 ساعة القادمة لأنها تمثل أكبر سطح هجومي. القضايا المتوسطة يجب حلها خلال أسبوعين، والمنخفضة يمكن جدولتها للصيانة الدورية. فكر في تطبيق جدار حماية لتطبيقات الويب (WAF) لتوفير طبقة حماية إضافية. الأمان ليس جهة واحدة بل عملية مستمرة من التحسين والمراقبة. يُنصح أيضاً بإجراء فحص أمني شهري لرصد أي ثغرات جديدة تُدخل أثناء التطوير."></div>
+            </div>
+        </div>`;
+
+        setTimeout(animateTyping, 500);
+    }
+
+    /* ============================================
+       تأثير الكتابة
+    ============================================ */
+    function animateTyping() {
+        document.querySelectorAll('.ai-typing').forEach(el => {
+            const text = el.dataset.text;
+            if (!text) return;
+            el.textContent = '';
+            el.classList.add('typing-cursor');
+            let i = 0;
+            const iv = setInterval(() => {
+                if (i < text.length) { el.textContent += text.charAt(i); i++; }
+                else { el.classList.remove('typing-cursor'); clearInterval(iv); }
+            }, 10);
+        });
+    }
+
+    /* ============================================
+       عداد الأرقام
+    ============================================ */
+    function animateCounters() {
+        document.querySelectorAll('[data-count]').forEach(el => {
+            const target = parseInt(el.dataset.count);
+            let cur = 0; const step = target / 120;
+            const iv = setInterval(() => { cur += step; if (cur >= target) { cur = target; clearInterval(iv); } el.textContent = Math.round(cur).toLocaleString('ar-EG'); }, 16);
+        });
+    }
+    const obs = new IntersectionObserver(entries => { entries.forEach(e => { if (e.isIntersecting) { animateCounters(); obs.unobserve(e.target); } }); }, { threshold: 0.3 });
+    obs.observe(document.getElementById('page-landing'));
+
+    /* شريط التنقل عند التمرير */
+    window.addEventListener('scroll', () => {
+        const nav = document.getElementById('main-nav');
+        if (window.scrollY > 50) { nav.style.background = 'rgba(5,8,22,0.9)'; nav.style.backdropFilter = 'blur(20px)'; nav.style.borderBottom = '1px solid rgba(0,191,255,0.1)'; }
+        else { nav.style.background = 'transparent'; nav.style.backdropFilter = 'none'; nav.style.borderBottom = 'none'; }
+    });
+
+    /* اختصارات لوحة المفاتيح */
+    document.addEventListener('keydown', e => { if (e.key === 'Enter' && document.activeElement === document.getElementById('url-input')) startScan(); });
+
+    /* تحميل فحوصات سابقة من السيرفر */
+    async function loadPreviousScans() {
+        try {
+            const res = await fetch('/api/scans');
+            const scans = await res.json();
+            if (scans.length > 0) {
+                // تحميل آخر فحص كامل
+                const lastScanId = scans[0].id;
+                const detailRes = await fetch('/api/scan/' + lastScanId);
+                const detail = await detailRes.json();
+                if (detail.status === 'done') {
+                    allScanResults = [detail];
+                    renderRecentScans();
+                    renderReports();
+                }
+            }
+        } catch (e) { /* لا توجد فحوصات سابقة */ }
+    }
+    loadPreviousScans();
+    </script>
+</body>
+</html>

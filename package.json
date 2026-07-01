@@ -1,0 +1,12 @@
+{
+  "name": "eyenassr-scanner",
+  "version": "1.0.0",
+  "description": "عين النسر - اكتشاف الثغرات الأمنية",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.22.2"
+  }
+}
